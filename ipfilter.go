@@ -213,8 +213,7 @@ func (f *IPFilter) NetAllowed(ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
-	//read lock entire function
-	//except for db access
+	// Keep the rule sets consistent throughout the decision.
 	f.mut.RLock()
 	defer f.mut.RUnlock()
 	//check single ips
@@ -233,6 +232,9 @@ func (f *IPFilter) NetAllowed(ip net.IP) bool {
 			}
 			return false
 		}
+	}
+	if len(f.codes) == 0 {
+		return f.defaultAllowed
 	}
 	//check country codes
 	code := NetIPToCountry(ip)

@@ -1,4 +1,4 @@
-//go:build ipasn_gzip
+//go:build !ipfilter_noembed && ipasn_gzip
 
 package ipasn
 
@@ -7,6 +7,8 @@ import (
 	"compress/gzip"
 	_ "embed"
 	"io"
+
+	"github.com/jpillora/ipfilter/internal/ipdata"
 )
 
 //go:embed ipv4.bin.gz
@@ -28,12 +30,14 @@ var gzASNBin []byte
 var gzOrgsTxt []byte
 
 func init() {
-	ipv4Bin = gunzip(gzIPv4Bin)
-	ipv4Idx = gunzip(gzIPv4Idx)
-	ipv6Bin = gunzip(gzIPv6Bin)
-	ipv6Idx = gunzip(gzIPv6Idx)
-	asnBin = gunzip(gzASNBin)
-	orgsTxt = gunzip(gzOrgsTxt)
+	embedded = ipdata.ASN{
+		IPv4Ranges:    gunzip(gzIPv4Bin),
+		IPv4Indices:   gunzip(gzIPv4Idx),
+		IPv6Ranges:    gunzip(gzIPv6Bin),
+		IPv6Indices:   gunzip(gzIPv6Idx),
+		Records:       gunzip(gzASNBin),
+		Organizations: gunzip(gzOrgsTxt),
+	}
 }
 
 func gunzip(b []byte) []byte {

@@ -12,6 +12,33 @@ go get github.com/jpillora/ipfilter
 
 Requires Go 1.25 or newer.
 
+### Load data at runtime
+
+Default builds start with embedded country and ASN tables. To update them
+without recompiling, download `ipfilter-data-v1.bin.gz` and load it at startup
+or while your program is running. [ipfilter releases](https://github.com/jpillora/ipfilter/releases)
+
+```go
+func loadIPData(path string) error {
+    file, err := os.Open(path)
+    if err != nil {
+        return err
+    }
+    defer file.Close()
+    return ipfilter.LoadDataReader(file)
+}
+```
+
+If you already have the compressed blob in memory, call `ipfilter.LoadData(blob)`.
+Both loaders update existing filters. A failed load leaves the current tables
+in use, including the embedded tables if you have yet to load a blob.
+
+To distribute the tables separately, build your program with
+`go build -tags ipfilter_noembed`. This tag also takes precedence over
+`ipasn_gzip`. Load a blob before enabling country-based rules or calling
+`ipasn.Lookup`. Until then, the tagged build returns an empty country and a
+zero ASN, so filters fall back to their IP rules and default policy.
+
 ### Features
 
 * Simple

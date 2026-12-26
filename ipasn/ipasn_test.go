@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+
+	"github.com/jpillora/ipfilter/internal/ipdata"
 )
 
 func TestIPv4Lookup(t *testing.T) {
@@ -74,7 +76,8 @@ func TestInvalidLookup(t *testing.T) {
 }
 
 func TestOutOfRangeASNIndex(t *testing.T) {
-	if got := readASN(math.MaxUint32); got != (ASN{}) {
+	data := &ipdata.ASN{Records: make([]byte, 12)}
+	if got := readASN(data, math.MaxUint32); got != (ASN{}) {
 		t.Fatalf("readASN(MaxUint32) = %+v, want zero ASN", got)
 	}
 }

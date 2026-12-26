@@ -1,8 +1,12 @@
-//go:build !ipasn_gzip
+//go:build !ipfilter_noembed && !ipasn_gzip
 
 package ipasn
 
-import _ "embed"
+import (
+	_ "embed"
+
+	"github.com/jpillora/ipfilter/internal/ipdata"
+)
 
 //go:embed ipv4.bin
 var rawIPv4Bin []byte
@@ -23,10 +27,12 @@ var rawASNBin []byte
 var rawOrgsTxt []byte
 
 func init() {
-	ipv4Bin = rawIPv4Bin
-	ipv4Idx = rawIPv4Idx
-	ipv6Bin = rawIPv6Bin
-	ipv6Idx = rawIPv6Idx
-	asnBin = rawASNBin
-	orgsTxt = rawOrgsTxt
+	embedded = ipdata.ASN{
+		IPv4Ranges:    rawIPv4Bin,
+		IPv4Indices:   rawIPv4Idx,
+		IPv6Ranges:    rawIPv6Bin,
+		IPv6Indices:   rawIPv6Idx,
+		Records:       rawASNBin,
+		Organizations: rawOrgsTxt,
+	}
 }

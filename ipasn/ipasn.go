@@ -1,8 +1,9 @@
-// Package ipasn provides fast IP to ASN lookup using embedded binary data
+// Package ipasn provides fast IP to ASN lookup using binary data
 // generated from MaxMind GeoLite2-ASN.
 //
 // Default builds embed raw binary data. Build with -tags ipasn_gzip to embed
-// gzipped data and decompress at init time.
+// gzipped data and decompress at init time, or with -tags ipfilter_noembed to
+// load data at runtime via ipfilter.LoadData.
 package ipasn
 
 import (
@@ -10,6 +11,8 @@ import (
 	"net"
 	"net/netip"
 	"unsafe"
+
+	"github.com/jpillora/ipfilter/internal/ipdata"
 )
 
 // ASN represents an autonomous-system record.
@@ -18,15 +21,7 @@ type ASN struct {
 	Org    string // e.g. "Cloudflare, Inc."
 }
 
-// Package-level byte slices populated by either data_raw.go or data_gzip.go.
-var (
-	ipv4Bin []byte // sorted end IPs (uint32 LE x N)
-	ipv4Idx []byte // parallel asn-table indices (uint32 LE x N)
-	ipv6Bin []byte // sorted end IPs (uint64 LE pair x N)
-	ipv6Idx []byte // parallel asn-table indices (uint32 LE x N)
-	asnBin  []byte // ASN records (12 bytes each)
-	orgsTxt []byte // concatenated org-name bytes
-)
+var embedded ipdata.ASN
 
 // Lookup returns the ASN for the given net.IP. Zero value if not found.
 func Lookup(ip net.IP) ASN {
@@ -45,13 +40,18 @@ func IPLookup(ip netip.Addr) ASN {
 		return ASN{}
 	}
 	ip = ip.Unmap()
-	if ip.Is4() {
-		return ipv4Lookup(ip)
+	data := &embedded
+	if loaded := ipdata.Current(); loaded != nil {
+		data = &loaded.ASN
 	}
-	return ipv6Lookup(ip)
+	if ip.Is4() {
+		return ipv4Lookup(ip, data)
+	}
+	return ipv6Lookup(ip, data)
 }
 
-func ipv4Lookup(ip netip.Addr) ASN {
+func ipv4Lookup(ip netip.Addr, data *ipdata.ASN) ASN {
+	ipv4Bin, ipv4Idx := data.IPv4Ranges, data.IPv4Indices
 	if len(ipv4Bin) == 0 {
 		return ASN{}
 	}
@@ -74,10 +74,11 @@ func ipv4Lookup(ip netip.Addr) ASN {
 		return ASN{}
 	}
 	asnIdx := binary.LittleEndian.Uint32(ipv4Idx[i*4:])
-	return readASN(asnIdx)
+	return readASN(data, asnIdx)
 }
 
-func ipv6Lookup(ip netip.Addr) ASN {
+func ipv6Lookup(ip netip.Addr, data *ipdata.ASN) ASN {
+	ipv6Bin, ipv6Idx := data.IPv6Ranges, data.IPv6Indices
 	if len(ipv6Bin) == 0 {
 		return ASN{}
 	}
@@ -104,12 +105,13 @@ func ipv6Lookup(ip netip.Addr) ASN {
 		return ASN{}
 	}
 	asnIdx := binary.LittleEndian.Uint32(ipv6Idx[i*4:])
-	return readASN(asnIdx)
+	return readASN(data, asnIdx)
 }
 
 // readASN reads ASN record at index from asn.bin and returns ASN with org
 // constructed as a zero-copy string view into orgs.txt.
-func readASN(idx uint32) ASN {
+func readASN(data *ipdata.ASN, idx uint32) ASN {
+	asnBin, orgsTxt := data.Records, data.Organizations
 	base64 := int64(idx) * 12
 	if base64+12 > int64(len(asnBin)) {
 		return ASN{}

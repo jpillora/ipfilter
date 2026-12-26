@@ -1,29 +1,20 @@
-// Package iploc provides fast IP to country lookup using embedded binary data
-// generated from MaxMind GeoLite2-Country database.
+// Package iploc provides fast IP to country lookup using binary data
+// generated from the MaxMind GeoLite2-Country database.
 //
 // The binary format is optimized for fast lookups using binary search over
 // little-endian range boundaries.
 package iploc
 
 import (
-	_ "embed"
 	"encoding/binary"
 	"net"
 	"net/netip"
 	"unsafe"
+
+	"github.com/jpillora/ipfilter/internal/ipdata"
 )
 
-//go:embed ipv4.bin
-var ipv4Bin []byte
-
-//go:embed ipv4.txt
-var ipv4Txt []byte
-
-//go:embed ipv6.bin
-var ipv6Bin []byte
-
-//go:embed ipv6.txt
-var ipv6Txt []byte
+var embedded ipdata.Country
 
 // Country returns the ISO 3166-1 alpha-2 country code for the given net.IP.
 // Returns an empty string if the country cannot be determined.
@@ -52,13 +43,17 @@ func IPCountry(ip netip.Addr) (country string) {
 	if reserved(ip) {
 		return ""
 	}
-	if ip.Is4() {
-		return ipv4Country(ip)
+	data := &embedded
+	if loaded := ipdata.Current(); loaded != nil {
+		data = &loaded.Country
 	}
-	return ipv6Country(ip)
+	if ip.Is4() {
+		return ipv4Country(ip, data.IPv4Ranges, data.IPv4Codes)
+	}
+	return ipv6Country(ip, data.IPv6Ranges, data.IPv6Codes)
 }
 
-func ipv4Country(ip netip.Addr) (country string) {
+func ipv4Country(ip netip.Addr, ipv4Bin, ipv4Txt []byte) (country string) {
 	if len(ipv4Bin) == 0 {
 		return ""
 	}
@@ -86,7 +81,7 @@ func ipv4Country(ip netip.Addr) (country string) {
 	return unsafe.String(&ipv4Txt[i*2], 2)
 }
 
-func ipv6Country(ip netip.Addr) (country string) {
+func ipv6Country(ip netip.Addr, ipv6Bin, ipv6Txt []byte) (country string) {
 	if len(ipv6Bin) == 0 {
 		return ""
 	}
